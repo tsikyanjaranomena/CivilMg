@@ -10,6 +10,7 @@ import { ETAPES_NOTAIRE, etapeDuStatut } from '@/components/notaire/etapes';
 import { BadgeStatut } from '@/components/ui/BadgeStatut';
 import { Bouton, type NomIcone } from '@/components/ui/Bouton';
 import { ChampDate } from '@/components/ui/ChampDate';
+import { ChampHeure } from '@/components/ui/ChampHeure';
 import { ChampTexte } from '@/components/ui/ChampTexte';
 import { ChargementPleinEcran } from '@/components/ui/ChargementPleinEcran';
 import { PageAvecRetour } from '@/components/ui/PageAvecRetour';
@@ -17,6 +18,7 @@ import { Spacing } from '@/constants/theme';
 import { formaterDateFr } from '@/domain/dates';
 import { FRAIS, FRAIS_TOTAL, formaterAriary } from '@/domain/paiement';
 import { motifClientObligatoire, transitionsDisponibles } from '@/domain/statuts/statutMachine';
+import { CRENEAUX_VISITE, validerRendezVous } from '@/domain/validation/visiteSchema';
 import type { StatutDemande } from '@/domain/statuts/statutConfig';
 import { useChangerStatutDemande } from '@/hooks/mutations/useChangerStatutDemande';
 import { useCreerVisite, useEnregistrerCompteRendu, useReplanifierVisite } from '@/hooks/mutations/useVisitesMutations';
@@ -195,6 +197,7 @@ function ProchaineAction({
   const [datePlanifiee, setDatePlanifiee] = useState(() => choixJours()[1].valeur);
   const [autreDate, setAutreDate] = useState(false);
   const [creneau, setCreneau] = useState<string>(CRENEAUX[0]);
+  const [heurePrecise, setHeurePrecise] = useState(false);
   const [observations, setObservations] = useState('');
   const [coches, setCoches] = useState<Record<string, boolean>>({});
   const [enCours, setEnCours] = useState(false);
@@ -217,13 +220,25 @@ function ProchaineAction({
   }
 
   function confirmerVisite() {
-    if (!datePlanifiee || !creneau.trim()) {
-      Alert.alert('Champs requis', "Choisissez la date et l'heure convenues avec le client.");
+    if (!datePlanifiee.trim()) {
+      Alert.alert('Date requise', 'Choisissez la date convenue avec le client.');
       return;
     }
+    if (!creneau.trim()) {
+      Alert.alert('Heure requise', "Choisissez l'heure convenue avec le client.");
+      return;
+    }
+    // Vérifié au moment du clic (pas au rendu) : l'écran peut rester ouvert longtemps.
+    const rendezVous = validerRendezVous(datePlanifiee, creneau);
+    if (!rendezVous.ok) {
+      Alert.alert('Rendez-vous invalide', rendezVous.erreur);
+      return;
+    }
+    const creneauValide = rendezVous.creneau;
+    setCreneau(creneauValide);
     void executer(async () => {
-      if (visite) await replanifierVisite.mutateAsync({ datePlanifiee, creneau: creneau.trim() });
-      else await creerVisite.mutateAsync({ datePlanifiee, creneau: creneau.trim() });
+      if (visite) await replanifierVisite.mutateAsync({ datePlanifiee, creneau: creneauValide });
+      else await creerVisite.mutateAsync({ datePlanifiee, creneau: creneauValide });
       await changerStatut.mutateAsync({ nouveauStatut: 'VISITE_PLANIFIEE' });
     }, 'Visite confirmée');
   }
@@ -281,28 +296,49 @@ function ProchaineAction({
         <View style={[styles.separateur, { backgroundColor: theme.border }]} />
         <Text style={{ color: theme.text, fontWeight: '700' }}>Rendez-vous convenu</Text>
         <Text style={{ color: theme.textSecondary, fontSize: 13 }}>Jour</Text>
+        {/* Le bouton actif suit le choix (et non la valeur saisie) : « Autre date » / « Heure précise »
+            passent en bleu dès le clic, avec un champ vide à remplir. */}
         <Puces
-          options={choixJours().map((j) => ({ valeur: j.valeur, libelle: j.libelle }))}
-          valeur={choixJours().some((j) => j.valeur === datePlanifiee) ? datePlanifiee : 'autre'}
+          options={[...choixJours(), { valeur: AUTRE, libelle: 'Autre date' }]}
+          valeur={autreDate ? AUTRE : datePlanifiee}
           onChangement={(v) => {
-            if (v === 'autre') setAutreDate(true);
-            else {
+            if (v === AUTRE) {
+              if (!autreDate) setDatePlanifiee('');
+              setAutreDate(true);
+            } else {
               setAutreDate(false);
               setDatePlanifiee(v);
             }
           }}
-          avecAutre
           theme={theme}
         />
-        {autreDate ? <ChampDate etiquette="Autre date" valeur={datePlanifiee} onChangement={setDatePlanifiee} /> : null}
+        {autreDate ? (
+          <ChampDate
+            etiquette="Date du rendez-vous"
+            valeur={datePlanifiee}
+            onChangement={setDatePlanifiee}
+            dateMinimum={new Date()}
+            ouvrirAuMontage
+          />
+        ) : null}
         <Text style={{ color: theme.textSecondary, fontSize: 13 }}>Heure</Text>
         <Puces
-          options={CRENEAUX.map((c) => ({ valeur: c, libelle: c }))}
-          valeur={creneau}
-          onChangement={setCreneau}
+          options={[...CRENEAUX.map((c) => ({ valeur: c, libelle: c })), { valeur: PRECISE, libelle: 'Heure précise' }]}
+          valeur={heurePrecise ? PRECISE : creneau}
+          onChangement={(v) => {
+            if (v === PRECISE) {
+              if (!heurePrecise) setCreneau('');
+              setHeurePrecise(true);
+            } else {
+              setHeurePrecise(false);
+              setCreneau(v);
+            }
+          }}
           theme={theme}
         />
-        <ChampTexte etiquette="Ou heure précise" placeholder="Ex : 9h30" value={CRENEAUX.includes(creneau) ? '' : creneau} onChangeText={setCreneau} />
+        {heurePrecise ? (
+          <ChampHeure etiquette="Heure du rendez-vous" valeur={creneau} onChangement={setCreneau} ouvrirAuMontage />
+        ) : null}
         <Bouton titre="Confirmer la visite" icone="calendar-check" variante="accent" onPress={confirmerVisite} enChargement={enCours} />
       </CarteAction>
     );
@@ -395,7 +431,10 @@ function ProchaineAction({
   );
 }
 
-const CRENEAUX = ['Matin (8h – 12h)', 'Après-midi (14h – 17h)'];
+const CRENEAUX: string[] = CRENEAUX_VISITE.map((c) => c.libelle);
+/** Valeurs des boutons qui ouvrent un champ de saisie (ne peuvent pas entrer en collision avec une date ou un créneau). */
+const AUTRE = 'autre';
+const PRECISE = 'precise';
 
 /** Aujourd'hui, demain, après-demain au format AAAA-MM-JJ (date locale). */
 function choixJours(): { valeur: string; libelle: string }[] {
@@ -407,19 +446,16 @@ function Puces({
   options,
   valeur,
   onChangement,
-  avecAutre,
   theme,
 }: {
   options: { valeur: string; libelle: string }[];
   valeur: string;
   onChangement: (valeur: string) => void;
-  avecAutre?: boolean;
   theme: Theme;
 }) {
-  const toutes = avecAutre ? [...options, { valeur: 'autre', libelle: 'Autre date' }] : options;
   return (
     <View style={styles.puces}>
-      {toutes.map((o) => {
+      {options.map((o) => {
         const actif = o.valeur === valeur;
         return (
           <Pressable

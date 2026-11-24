@@ -13,6 +13,10 @@ interface ChampDateProps {
   onChangement: (valeur: string) => void;
   erreur?: string;
   dateMaximum?: Date;
+  /** Grise les jours antérieurs dans le sélecteur natif (sans effet sur web : valider à la soumission). */
+  dateMinimum?: Date;
+  /** Ouvre le sélecteur (ou place le curseur, sur web) dès l'affichage du champ. */
+  ouvrirAuMontage?: boolean;
 }
 
 /** Date locale → AAAA-MM-JJ (toISOString passerait en UTC et peut reculer d'un jour à Madagascar, UTC+3). */
@@ -21,9 +25,17 @@ function versISO(date: Date): string {
   return `${date.getFullYear()}-${deux(date.getMonth() + 1)}-${deux(date.getDate())}`;
 }
 
-export function ChampDate({ etiquette, valeur, onChangement, erreur, dateMaximum }: ChampDateProps) {
+export function ChampDate({
+  etiquette,
+  valeur,
+  onChangement,
+  erreur,
+  dateMaximum,
+  dateMinimum,
+  ouvrirAuMontage,
+}: ChampDateProps) {
   const theme = useTheme();
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(!!ouvrirAuMontage);
 
   // Le sélecteur natif n'est pas disponible sur web : saisie texte au format ISO en repli.
   if (Platform.OS === 'web') {
@@ -33,6 +45,7 @@ export function ChampDate({ etiquette, valeur, onChangement, erreur, dateMaximum
         placeholder="2000-01-31"
         value={valeur}
         onChangeText={onChangement}
+        autoFocus={ouvrirAuMontage}
         erreur={erreur}
       />
     );
@@ -62,6 +75,7 @@ export function ChampDate({ etiquette, valeur, onChangement, erreur, dateMaximum
           value={dateActuelle}
           mode="date"
           maximumDate={dateMaximum}
+          minimumDate={dateMinimum}
           onChange={(evenement, dateSelectionnee) => {
             setOuvert(Platform.OS === 'ios');
             if (evenement.type === 'set' && dateSelectionnee) {

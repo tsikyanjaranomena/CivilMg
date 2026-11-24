@@ -135,17 +135,16 @@ function CarteVisite({
   onPress: () => void;
 }) {
   const telephone = adresse?.telephone_sur_place;
+  // Deux boutons frères dans un simple conteneur : imbriquer le bouton « Appeler »
+  // dans la carte cliquable produisait un <button> dans un <button> sur web (HTML invalide).
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Dossier ${reference}${adresse ? `, ${adresse.fokontany}` : ''}`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.carte,
-        { backgroundColor: theme.backgroundElement, borderColor: theme.border, borderLeftColor: couleur, opacity: pressed ? 0.85 : 1 },
-      ]}
-    >
-      <View style={{ flex: 1, gap: 3 }}>
+    <View style={[styles.carte, { backgroundColor: theme.backgroundElement, borderColor: theme.border, borderLeftColor: couleur }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Dossier ${reference}${adresse ? `, ${adresse.fokontany}` : ''}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.contenuCarte, { opacity: pressed ? 0.6 : 1 }]}
+      >
         <View style={styles.ligneHaut}>
           <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>{reference}</Text>
           {heure ? (
@@ -167,7 +166,7 @@ function CarteVisite({
         ) : (
           <Text style={{ color: theme.textSecondary }}>Adresse non renseignée</Text>
         )}
-      </View>
+      </Pressable>
       {telephone ? (
         <Pressable
           accessibilityRole="button"
@@ -178,7 +177,7 @@ function CarteVisite({
           <MaterialCommunityIcons name="phone" size={22} color={theme.primaryText} />
         </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   );
 }
 
@@ -203,6 +202,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 5,
     padding: Spacing.three,
   },
+  contenuCarte: { flex: 1, gap: 3 },
   ligneHaut: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },
   heure: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   boutonAppel: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
