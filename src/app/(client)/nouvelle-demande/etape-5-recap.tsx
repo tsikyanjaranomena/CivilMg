@@ -1,16 +1,22 @@
 import { PageAvecRetour } from '@/components/ui/PageAvecRetour';
 import { FRAIS, FRAIS_TOTAL, formaterAriary } from '@/domain/paiement';
 import { formaterDateFr } from '@/domain/dates';
-import { Alert } from '@/lib/alerte';
 import { Redirect, router } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BarreProgression } from '@/components/nouvelle-demande/BarreProgression';
+import { EcranDemandeEnvoyee } from '@/components/nouvelle-demande/EcranDemandeEnvoyee';
+import { SectionCIN } from '@/components/nouvelle-demande/SectionCIN';
 import { Bouton } from '@/components/ui/Bouton';
 import { CompteurNumerique } from '@/components/ui/CompteurNumerique';
+import { MessageEnLigne } from '@/components/ui/MessageEnLigne';
 import { Spacing } from '@/constants/theme';
+import { extraireInfos, infosVides, trouverModeleIdentique, type InfosNaissance } from '@/domain/modelesNaissance';
 import { useTheme } from '@/hooks/use-theme';
 import { useCreerDemande } from '@/hooks/mutations/useCreerDemande';
+import { useModelesNaissance } from '@/hooks/queries/useModelesNaissance';
+import { useTypesPieces } from '@/hooks/queries/useReferentiels';
 import { messageErreurGenerique } from '@/lib/erreurs';
 import { useNouvelleDemandeStore } from '@/stores/nouvelleDemandeStore';
 import { useSessionStore } from '@/stores/sessionStore';
@@ -21,9 +27,24 @@ export default function EtapeRecap() {
   const etape1 = useNouvelleDemandeStore((s) => s.etape1);
   const etape2 = useNouvelleDemandeStore((s) => s.etape2);
   const etape3 = useNouvelleDemandeStore((s) => s.etape3);
+  const documents = useNouvelleDemandeStore((s) => s.etape4);
+  const { data: typesPieces = [] } = useTypesPieces(etape1?.typeActe);
   const reinitialiser = useNouvelleDemandeStore((s) => s.reinitialiser);
   const definirEtape1 = useNouvelleDemandeStore((s) => s.definirEtape1);
   const creerDemande = useCreerDemande();
+  const { data: modeles = [] } = useModelesNaissance();
+  // Demande envoyée : on remplace le récapitulatif par l'écran de confirmation
+  // (avec, pour une naissance aux infos nouvelles, la proposition de les enregistrer).
+  const [envoi, setEnvoi] = useState<{
+    demandeId: string;
+    reference: string;
+    aEnregistrer: { infos: InfosNaissance; prenoms?: string } | null;
+  } | null>(null);
+  const [erreurEnvoi, setErreurEnvoi] = useState<string | null>(null);
+
+  if (envoi) {
+    return <EcranDemandeEnvoyee demandeId={envoi.demandeId} reference={envoi.reference} aEnregistrer={envoi.aEnregistrer} />;
+  }
 
   if (!etape1 || !etape2 || !etape3 || !userId) {
     return <Redirect href="/accueil" />;
@@ -31,6 +52,7 @@ export default function EtapeRecap() {
 
   async function onConfirmer() {
     if (!etape1 || !etape2 || !etape3 || !userId) return;
+    setErreurEnvoi(null);
     try {
       const resultat = await creerDemande.mutateAsync({
         demandeurId: userId,
@@ -52,17 +74,25 @@ export default function EtapeRecap() {
         adresse: etape3.idExistant
           ? { type: 'existante', idExistant: etape3.idExistant, communeId: etape3.communeId }
           : { type: 'nouvelle', valeurs: etape3 },
-        documents: [],
+        documents: documents.map((d) => ({
+          uri: d.uri,
+          nomFichier: d.nomFichier,
+          mimeType: d.mimeType,
+          typePieceId: typesPieces.find((t) => t.code === d.typePieceCode)?.id,
+        })),
       });
 
+      const infos = etape1.typeActe === 'naissance' ? extraireInfos(etape2) : null;
+      const prenoms = etape2.prenoms;
       reinitialiser();
-      Alert.alert(
-        'Demande envoyée',
-        `Votre dossier ${resultat.reference} a bien été enregistré. Le notaire vous contactera pour fixer sa visite.`,
-        [{ text: 'OK', onPress: () => router.replace('/accueil') }],
-      );
+      setEnvoi({
+        demandeId: resultat.demandeId,
+        reference: resultat.reference,
+        aEnregistrer:
+          infos && !infosVides(infos) && !trouverModeleIdentique(infos, modeles) ? { infos, prenoms } : null,
+      });
     } catch (erreur) {
-      Alert.alert('Erreur', messageErreurGenerique(erreur));
+      setErreurEnvoi(messageErreurGenerique(erreur));
     }
   }
 
@@ -105,6 +135,8 @@ export default function EtapeRecap() {
         <Text style={{ color: theme.textSecondary }}>Tél. sur place : {etape3.telephoneSurPlace}</Text>
       </View>
 
+      <SectionCIN />
+
       <View style={[styles.section, { backgroundColor: theme.backgroundElement }]}>
         <Text style={[styles.sectionTitre, { color: theme.text }]}>Frais à régler au notaire</Text>
         <LigneFrais libelle="À sa première visite chez vous" montant={FRAIS.visite} theme={theme} />
@@ -121,6 +153,7 @@ export default function EtapeRecap() {
         {formaterAriary(FRAIS.visite)}.
       </Text>
 
+      {erreurEnvoi ? <MessageEnLigne texte={`Votre demande n'a pas pu être envoyée. ${erreurEnvoi}`} /> : null}
       <Bouton
         titre="Envoyer ma demande"
         icone="send"

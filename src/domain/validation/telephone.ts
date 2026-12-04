@@ -4,8 +4,18 @@
  * +261 3X XX XXX XX. On normalise avant de stocker/comparer.
  */
 
+/**
+ * Garde uniquement les chiffres (et un « + » initial) : espaces, y compris
+ * insécables, points, tirets et parenthèses sont ignorés. Les préfixes
+ * « 00261 » et « 261 » sont ramenés à « +261 ».
+ */
 export function normaliserTelephone(valeur: string): string {
-  return valeur.replace(/[\s.-]/g, '');
+  const plus = valeur.trim().startsWith('+');
+  const chiffres = valeur.replace(/\D/g, '');
+  if (plus) return `+${chiffres}`;
+  if (chiffres.startsWith('00261')) return `+${chiffres.slice(2)}`;
+  if (chiffres.startsWith('261') && chiffres.length === 12) return `+${chiffres}`;
+  return chiffres;
 }
 
 export function estTelephoneMalgacheValide(valeur: string): boolean {
@@ -21,6 +31,5 @@ export function versFormatInternational(valeur: string): string {
 
 /** Format local affiché à l'utilisateur : « +261341234567 » ou « 261341234567 » -> « 0341234567 ». */
 export function versFormatLocal(valeur: string): string {
-  const normalise = normaliserTelephone(valeur).replace(/^\+?261/, '0');
-  return normalise;
+  return normaliserTelephone(valeur).replace(/^\+261/, '0');
 }

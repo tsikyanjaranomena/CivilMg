@@ -2,15 +2,18 @@ import { PageAvecRetour } from '@/components/ui/PageAvecRetour';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Redirect, router } from 'expo-router';
 import { useMemo } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { BarreProgression } from '@/components/nouvelle-demande/BarreProgression';
+import { ChoixModeleNaissance } from '@/components/nouvelle-demande/ChoixModeleNaissance';
 import { Bouton } from '@/components/ui/Bouton';
 import { ChampDate } from '@/components/ui/ChampDate';
 import { ChampTexte } from '@/components/ui/ChampTexte';
 import { Spacing } from '@/constants/theme';
+import { CHAMPS_MODELE, INFOS_VIDES, extraireInfos, trouverModeleIdentique } from '@/domain/modelesNaissance';
 import { schemaPersonnePourType, type PersonneValues } from '@/domain/validation/demandeSchema';
+import { useModelesNaissance } from '@/hooks/queries/useModelesNaissance';
 import { useTheme } from '@/hooks/use-theme';
 import { useNouvelleDemandeStore } from '@/stores/nouvelleDemandeStore';
 
@@ -19,12 +22,14 @@ export default function EtapePersonne() {
   const etape1 = useNouvelleDemandeStore((s) => s.etape1);
   const etape2 = useNouvelleDemandeStore((s) => s.etape2);
   const definirEtape2 = useNouvelleDemandeStore((s) => s.definirEtape2);
+  const { data: modeles = [] } = useModelesNaissance();
 
   const schema = useMemo(() => (etape1 ? schemaPersonnePourType(etape1.typeActe) : null), [etape1]);
 
   const {
     control,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<PersonneValues>({
     resolver: schema ? zodResolver(schema) : undefined,
@@ -37,6 +42,18 @@ export default function EtapePersonne() {
       ...(etape1?.typeActe === 'naissance' ? { nomPere: '', nomMere: '' } : {}),
     },
   });
+
+  // La puce affichée comme choisie est celle dont les infos correspondent au
+  // formulaire : dès qu'un champ pré-rempli est modifié, plus aucune ne l'est.
+  const valeursSuivies = useWatch({ control });
+  const modeleChoisi = trouverModeleIdentique(extraireInfos(valeursSuivies), modeles);
+
+  /** Remplit les champs enregistrables ; prénoms et date déjà saisis sont conservés. */
+  function appliquerInfos(infos = INFOS_VIDES) {
+    for (const champ of CHAMPS_MODELE) {
+      setValue(champ, infos[champ], { shouldDirty: true, shouldValidate: !!errors[champ as keyof typeof errors] });
+    }
+  }
 
   // Étape 1 non complétée : on ne peut pas savoir quel schéma appliquer.
   if (!etape1) return <Redirect href="/accueil" />;
@@ -58,6 +75,14 @@ export default function EtapePersonne() {
       <Text style={[styles.titre, { color: theme.text }]}>
         {etape1.typeActe === 'naissance' ? 'Informations sur l’enfant et ses parents' : 'Personne décédée concernée'}
       </Text>
+
+      {etape1.typeActe === 'naissance' ? (
+        <ChoixModeleNaissance
+          modeles={modeles}
+          modeleChoisiId={modeleChoisi?.id ?? null}
+          onChoix={(modele) => appliquerInfos(modele?.infos)}
+        />
+      ) : null}
 
       <Controller
         control={control}

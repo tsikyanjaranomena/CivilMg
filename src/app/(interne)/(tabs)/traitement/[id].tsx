@@ -6,13 +6,15 @@ import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Timeline } from '@/components/dossier/Timeline';
+import { CarteAvantVisite } from '@/components/notaire/CarteAvantVisite';
 import { ETAPES_NOTAIRE, etapeDuStatut } from '@/components/notaire/etapes';
 import { BadgeStatut } from '@/components/ui/BadgeStatut';
 import { Bouton, type NomIcone } from '@/components/ui/Bouton';
 import { ChampDate } from '@/components/ui/ChampDate';
 import { ChampHeure } from '@/components/ui/ChampHeure';
 import { ChampTexte } from '@/components/ui/ChampTexte';
-import { ChargementPleinEcran } from '@/components/ui/ChargementPleinEcran';
+import { MessageEnLigne } from '@/components/ui/MessageEnLigne';
+import { SqueletteDossier } from '@/components/ui/Squelette';
 import { PageAvecRetour } from '@/components/ui/PageAvecRetour';
 import { Spacing } from '@/constants/theme';
 import { formaterDateFr } from '@/domain/dates';
@@ -25,7 +27,8 @@ import { useCreerVisite, useEnregistrerCompteRendu, useReplanifierVisite } from 
 import { useDossier } from '@/hooks/queries/useDossier';
 import { useHistorique } from '@/hooks/queries/useHistorique';
 import { useTheme } from '@/hooks/use-theme';
-import { Alert } from '@/lib/alerte';
+import { confirmer, notifier } from '@/lib/retours';
+import { appelerNumero } from '@/lib/telephone';
 
 type Theme = ReturnType<typeof useTheme>;
 
@@ -39,20 +42,33 @@ function messageErreur(erreur: unknown): string {
   return erreur instanceof Error ? erreur.message : 'Action impossible.';
 }
 
-function appeler(telephone: string | null | undefined) {
-  if (!telephone) return;
-  Linking.openURL(`tel:${telephone.replace(/\s/g, '')}`).catch(() =>
-    Alert.alert('Appel impossible', "Cet appareil ne peut pas passer d'appel."),
-  );
+const appeler = appelerNumero;
+
+/** Tant que la visite n'a pas eu lieu, le notaire peut imprimer CIN et procuration. */
+const STATUTS_AVANT_VISITE: StatutDemande[] = ['SOUMIS', 'VISITE_A_REPLANIFIER', 'VISITE_PLANIFIEE'];
+
+/**
+ * Écran gardé dans les onglets (barre du bas visible) : il n'est pas recréé
+ * d'un dossier à l'autre, la clé force un état neuf (cases cochées, date…)
+ * pour chaque dossier.
+ */
+export default function EcranDossierNotaire() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <DossierNotaire key={id} id={id} />;
 }
 
-export default function EcranDossierNotaire() {
+function DossierNotaire({ id }: { id: string }) {
   const theme = useTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
   const { data: dossier, isLoading } = useDossier(id);
   const { data: historique = [] } = useHistorique(id);
 
-  if (isLoading || !dossier) return <ChargementPleinEcran />;
+  if (isLoading || !dossier) {
+    return (
+      <PageAvecRetour titre="Dossier">
+        <SqueletteDossier />
+      </PageAvecRetour>
+    );
+  }
 
   const { demande, personne, adresse, visite } = dossier;
   const statut = demande.statut as StatutDemande;
@@ -86,6 +102,8 @@ export default function EcranDossierNotaire() {
         <Progression statut={statut} theme={theme} />
 
         <ProchaineAction demandeId={id} statut={statut} visite={visite} telephone={telephone} theme={theme} />
+
+        {STATUTS_AVANT_VISITE.includes(statut) ? <CarteAvantVisite dossier={dossier} /> : null}
 
         {personne ? (
           <View style={carte}>
@@ -201,6 +219,7 @@ function ProchaineAction({
   const [observations, setObservations] = useState('');
   const [coches, setCoches] = useState<Record<string, boolean>>({});
   const [enCours, setEnCours] = useState(false);
+  const [erreurRdv, setErreurRdv] = useState<string | null>(null);
 
   const etape = etapeDuStatut(statut);
   const basculer = (cle: string) => setCoches((c) => ({ ...c, [cle]: !c[cle] }));
@@ -211,9 +230,9 @@ function ProchaineAction({
     try {
       await action();
       setCoches({});
-      if (succes) Alert.alert(succes);
+      if (succes) notifier.succes(succes);
     } catch (erreur) {
-      Alert.alert('Action refusée', messageErreur(erreur));
+      notifier.erreur(`Action refusée. ${messageErreur(erreur)}`);
     } finally {
       setEnCours(false);
     }
@@ -221,19 +240,20 @@ function ProchaineAction({
 
   function confirmerVisite() {
     if (!datePlanifiee.trim()) {
-      Alert.alert('Date requise', 'Choisissez la date convenue avec le client.');
+      setErreurRdv('Choisissez la date convenue avec le client.');
       return;
     }
     if (!creneau.trim()) {
-      Alert.alert('Heure requise', "Choisissez l'heure convenue avec le client.");
+      setErreurRdv("Choisissez l'heure convenue avec le client.");
       return;
     }
     // Vérifié au moment du clic (pas au rendu) : l'écran peut rester ouvert longtemps.
     const rendezVous = validerRendezVous(datePlanifiee, creneau);
     if (!rendezVous.ok) {
-      Alert.alert('Rendez-vous invalide', rendezVous.erreur);
+      setErreurRdv(rendezVous.erreur);
       return;
     }
+    setErreurRdv(null);
     const creneauValide = rendezVous.creneau;
     setCreneau(creneauValide);
     void executer(async () => {
@@ -255,22 +275,21 @@ function ProchaineAction({
     }, 'Visite enregistrée');
   }
 
-  function clientAbsent() {
-    Alert.alert('Client absent', 'Le dossier repassera en « à appeler » pour fixer une nouvelle visite.', [
-      { text: 'Annuler', style: 'cancel' },
-      {
-        text: 'Confirmer',
-        onPress: () =>
-          void executer(async () => {
-            await enregistrerCompteRendu.mutateAsync({
-              statut: 'client_absent',
-              procurationRecuperee: false,
-              motifEchec: observations.trim() || 'Client absent lors de la visite.',
-            });
-            await changerStatut.mutateAsync({ nouveauStatut: 'VISITE_A_REPLANIFIER' });
-          }),
-      },
-    ]);
+  async function clientAbsent() {
+    const ok = await confirmer({
+      titre: 'Client absent ?',
+      message: 'Le dossier repassera en « à appeler » pour fixer une nouvelle visite.',
+      libelleConfirmer: 'Oui, client absent',
+    });
+    if (!ok) return;
+    await executer(async () => {
+      await enregistrerCompteRendu.mutateAsync({
+        statut: 'client_absent',
+        procurationRecuperee: false,
+        motifEchec: observations.trim() || 'Client absent lors de la visite.',
+      });
+      await changerStatut.mutateAsync({ nouveauStatut: 'VISITE_A_REPLANIFIER' });
+    }, 'Dossier remis dans « à appeler »');
   }
 
   if (!etape) {
@@ -339,6 +358,7 @@ function ProchaineAction({
         {heurePrecise ? (
           <ChampHeure etiquette="Heure du rendez-vous" valeur={creneau} onChangement={setCreneau} ouvrirAuMontage />
         ) : null}
+        {erreurRdv ? <MessageEnLigne texte={erreurRdv} /> : null}
         <Bouton titre="Confirmer la visite" icone="calendar-check" variante="accent" onPress={confirmerVisite} enChargement={enCours} />
       </CarteAction>
     );
@@ -363,7 +383,7 @@ function ProchaineAction({
           enChargement={enCours}
           desactive={!tout(cles)}
         />
-        <Bouton titre="Client absent" icone="account-off-outline" variante="secondaire" onPress={clientAbsent} desactive={enCours} />
+        <Bouton titre="Client absent" icone="account-off-outline" variante="secondaire" onPress={() => void clientAbsent()} desactive={enCours} />
       </CarteAction>
     );
   }
@@ -380,12 +400,14 @@ function ProchaineAction({
           icone="file-check-outline"
           variante="accent"
           enChargement={enCours}
-          onPress={() =>
-            Alert.alert("L'acte est prêt ?", 'Le client verra que son acte est prêt.', [
-              { text: 'Non', style: 'cancel' },
-              { text: 'Oui', onPress: () => void executer(() => changerStatut.mutateAsync({ nouveauStatut: 'PRET' })) },
-            ])
-          }
+          onPress={async () => {
+            const ok = await confirmer({
+              titre: "L'acte est prêt ?",
+              message: 'Le client verra que son acte est prêt et attendra votre appel pour la remise.',
+              libelleConfirmer: "Oui, l'acte est prêt",
+            });
+            if (ok) await executer(() => changerStatut.mutateAsync({ nouveauStatut: 'PRET' }), 'Client informé : acte prêt');
+          }}
         />
       </CarteAction>
     );
@@ -487,6 +509,7 @@ function AutresActions({ demandeId, statut, theme }: { demandeId: string; statut
   const changerStatut = useChangerStatutDemande(demandeId);
   const [cible, setCible] = useState<StatutDemande | null>(null);
   const [motif, setMotif] = useState('');
+  const [erreurMotif, setErreurMotif] = useState<string | undefined>();
   const actions = transitionsDisponibles(statut, 'responsable').filter(
     (s): s is 'REJETE' | 'ANNULE' => s === 'REJETE' || s === 'ANNULE',
   );
@@ -494,18 +517,21 @@ function AutresActions({ demandeId, statut, theme }: { demandeId: string; statut
 
   const libelle = { REJETE: 'Rejeter le dossier', ANNULE: 'Annuler le dossier' } as const;
 
-  function confirmer() {
+  function valider() {
     if (!cible) return;
     const motifRequis = motifClientObligatoire(statut, cible);
     if (motifRequis && !motif.trim()) {
-      Alert.alert('Motif requis', 'Expliquez au client pourquoi.');
+      setErreurMotif('Expliquez au client pourquoi.');
       return;
     }
     changerStatut.mutate(
       { nouveauStatut: cible, commentaireClient: motif.trim() || undefined },
       {
-        onSuccess: () => setCible(null),
-        onError: (erreur) => Alert.alert('Action refusée', messageErreur(erreur)),
+        onSuccess: () => {
+          notifier.succes(cible === 'REJETE' ? 'Dossier rejeté' : 'Dossier annulé');
+          setCible(null);
+        },
+        onError: (erreur) => notifier.erreur(`Action refusée. ${messageErreur(erreur)}`),
       },
     );
   }
@@ -516,8 +542,17 @@ function AutresActions({ demandeId, statut, theme }: { demandeId: string; statut
       {cible ? (
         <View style={[styles.carte, { backgroundColor: theme.backgroundElement, borderColor: theme.danger }]}>
           <Text style={{ color: theme.danger, fontWeight: '700' }}>{libelle[cible as 'REJETE' | 'ANNULE']}</Text>
-          <ChampTexte etiquette="Motif (visible par le client)" multiline value={motif} onChangeText={setMotif} />
-          <Bouton titre="Confirmer" variante="danger" onPress={confirmer} enChargement={changerStatut.isPending} />
+          <ChampTexte
+            etiquette="Motif (visible par le client)"
+            multiline
+            value={motif}
+            onChangeText={(texte) => {
+              setMotif(texte);
+              setErreurMotif(undefined);
+            }}
+            erreur={erreurMotif}
+          />
+          <Bouton titre="Confirmer" variante="danger" onPress={valider} enChargement={changerStatut.isPending} />
           <Bouton titre="Retour" variante="secondaire" onPress={() => setCible(null)} />
         </View>
       ) : (

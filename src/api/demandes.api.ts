@@ -13,8 +13,11 @@ export type Adresse = Database['public']['Tables']['adresses']['Row'];
 
 export type DemandeResume = Pick<
   Demande,
-  'id' | 'reference' | 'type_acte' | 'statut' | 'statut_paiement' | 'updated_at' | 'date_echeance_estimee'
->;
+  'id' | 'reference' | 'type_acte' | 'statut' | 'statut_paiement' | 'created_at' | 'updated_at' | 'date_echeance_estimee'
+> & {
+  /** Nom et prénoms de l'enfant ou de la personne décédée (vide si non renseigné). */
+  nomPersonne: string;
+};
 
 export interface PersonneConcerneeInput {
   nom: string;
@@ -114,12 +117,25 @@ export async function creerEtSoumettreDemande(input: NouvelleDemandeInput): Prom
 export async function listerMesDemandes(demandeurId: string): Promise<DemandeResume[]> {
   const { data, error } = await supabase
     .from('demandes')
-    .select('id, reference, type_acte, statut, statut_paiement, updated_at, date_echeance_estimee')
+    .select('id, reference, type_acte, statut, statut_paiement, created_at, updated_at, date_echeance_estimee')
     .eq('demandeur_id', demandeurId)
     .is('deleted_at', null)
-    .order('updated_at', { ascending: false });
+    .order('created_at', { ascending: false });
   if (error) throw error;
-  return data;
+  if (data.length === 0) return [];
+
+  // Nom de la personne concernée, pour l'afficher et pouvoir chercher par nom.
+  const { data: personnes, error: erreurPersonnes } = await supabase
+    .from('personnes_concernees')
+    .select('demande_id, nom, prenoms')
+    .in(
+      'demande_id',
+      data.map((d) => d.id),
+    );
+  if (erreurPersonnes) throw erreurPersonnes;
+  const nomParDemande = new Map(personnes.map((p) => [p.demande_id, `${p.nom} ${p.prenoms ?? ''}`.trim()]));
+
+  return data.map((d) => ({ ...d, nomPersonne: nomParDemande.get(d.id) ?? '' }));
 }
 
 export interface DossierComplet {

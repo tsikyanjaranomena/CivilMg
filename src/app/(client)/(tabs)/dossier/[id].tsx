@@ -8,7 +8,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Timeline } from '@/components/dossier/Timeline';
 import { BadgeStatut } from '@/components/ui/BadgeStatut';
 import { Bouton } from '@/components/ui/Bouton';
-import { ChargementPleinEcran } from '@/components/ui/ChargementPleinEcran';
+import { SqueletteDossier } from '@/components/ui/Squelette';
 import { Spacing } from '@/constants/theme';
 import { formaterDateFr } from '@/domain/dates';
 import { etatDelai, joursRestants } from '@/domain/delais';
@@ -18,32 +18,51 @@ import { useChangerStatutDemandeClient } from '@/hooks/mutations/useChangerStatu
 import { useDossier } from '@/hooks/queries/useDossier';
 import { useHistorique } from '@/hooks/queries/useHistorique';
 import { useTheme } from '@/hooks/use-theme';
-import { Alert } from '@/lib/alerte';
+import { confirmer } from '@/lib/retours';
 
 const LIBELLES_ACTION: Partial<Record<StatutDemande, string>> = {
   SOUMIS: 'Envoyer ma demande',
   ANNULE: 'Annuler ma demande',
 };
 
+/**
+ * Écran gardé dans les onglets (barre du bas visible) : il n'est pas recréé
+ * d'un dossier à l'autre, la clé force un état neuf pour chaque dossier.
+ */
 export default function EcranDetailDossier() {
-  const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <DetailDossier key={id} id={id} />;
+}
+
+function DetailDossier({ id }: { id: string }) {
+  const theme = useTheme();
   const { data: dossier, isLoading } = useDossier(id);
   const { data: historique = [] } = useHistorique(id);
   const changerStatut = useChangerStatutDemandeClient(id);
 
-  if (isLoading || !dossier) return <ChargementPleinEcran />;
+  if (isLoading || !dossier) {
+    return (
+      <PageAvecRetour titre="Mon dossier">
+        <SqueletteDossier />
+      </PageAvecRetour>
+    );
+  }
 
   const { demande, personne, adresse, visite } = dossier;
   const statut = demande.statut as StatutDemande;
   const actionsClient = transitionsDisponibles(statut, 'client');
   const estNaissance = demande.type_acte === 'naissance';
 
-  function onAction(nouveauStatut: StatutDemande) {
-    Alert.alert(LIBELLES_ACTION[nouveauStatut] ?? nouveauStatut, 'Confirmez-vous cette action ?', [
-      { text: 'Non', style: 'cancel' },
-      { text: 'Oui', onPress: () => changerStatut.mutate({ nouveauStatut }) },
-    ]);
+  async function onAction(nouveauStatut: StatutDemande) {
+    const annulation = nouveauStatut === 'ANNULE';
+    const ok = await confirmer({
+      titre: `${LIBELLES_ACTION[nouveauStatut] ?? nouveauStatut} ?`,
+      message: annulation ? 'Votre dossier sera clôturé et le notaire ne viendra pas.' : undefined,
+      libelleConfirmer: LIBELLES_ACTION[nouveauStatut] ?? 'Confirmer',
+      libelleAnnuler: annulation ? 'Garder ma demande' : 'Annuler',
+      destructif: annulation,
+    });
+    if (ok) changerStatut.mutate({ nouveauStatut });
   }
 
   const delaiInfo = demande.date_echeance_estimee

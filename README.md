@@ -75,11 +75,16 @@ Aucune auto-inscription responsable n'existe dans l'app (par design). Créer le 
 compte :
 
 ```bash
-npm run create-first-responsable -- --email=responsable@service.mg --password=... --nom="Rakoto"
+npm run create-first-responsable -- --telephone="034 12 345 67" --password=... --nom="Rakoto"
 ```
 
-Les comptes responsable suivants se créent depuis l'espace interne de l'app (Admin > Équipe), via
-l'Edge Function `creer-compte-responsable` :
+Le compte est créé avec le numéro (confirmé d'office) et le mot de passe : on se connecte ensuite
+dans l'app avec ce numéro, comme un client. `--email=...` est facultatif. Le script refuse un numéro
+malgache invalide ou un mot de passe de moins de 8 caractères.
+
+Les comptes responsable suivants se créent via l'Edge Function `creer-compte-responsable`
+(corps JSON : `telephone`, `password`, `nom`, `email` facultatif), réservée à un responsable
+connecté. L'app n'a pas encore d'écran qui l'appelle. Déploiement :
 
 ```bash
 npx supabase functions deploy creer-compte-responsable

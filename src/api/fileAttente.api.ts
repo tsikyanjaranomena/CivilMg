@@ -49,7 +49,7 @@ export async function listerFileAttente(filtres: FiltresFileAttente): Promise<Li
     requete = requete.eq('pris_en_charge_par', filtres.responsableId);
   }
 
-  const { data: demandes, error } = await requete.order('created_at', { ascending: true }).limit(200);
+  const { data: demandes, error } = await requete.order('created_at', { ascending: false }).limit(200);
   if (error) throw error;
   if (demandes.length === 0) return [];
 

@@ -3,10 +3,12 @@ import { formatDistanceToNow } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ETAPES_NOTAIRE, etapeDuStatut, etapeParCle } from '@/components/notaire/etapes';
+import { BarreRecherche } from '@/components/ui/BarreRecherche';
+import { SqueletteListe } from '@/components/ui/Squelette';
 import { Spacing } from '@/constants/theme';
 import { CONFIG_STATUTS, type StatutDemande } from '@/domain/statuts/statutConfig';
 import { useFileAttente } from '@/hooks/queries/useFileAttente';
@@ -19,7 +21,12 @@ export default function EcranDossiersNotaire() {
   const { etape: cleEtape } = useLocalSearchParams<{ etape?: string }>();
   const etapeActive = etapeParCle(cleEtape);
   const [recherche, setRecherche] = useState('');
-  const { data: demandes = [], isLoading, refetch, isRefetching } = useFileAttente({
+  const {
+    data: demandes = [],
+    isLoading,
+    refetch,
+    isRefetching,
+  } = useFileAttente({
     statuts: etapeActive?.statuts,
   });
 
@@ -44,16 +51,7 @@ export default function EcranDossiersNotaire() {
         ListHeaderComponent={
           <View style={styles.entete}>
             <Text style={[styles.titre, { color: theme.text }]}>Dossiers</Text>
-            <View style={[styles.recherche, { borderColor: theme.border, backgroundColor: theme.backgroundElement }]}>
-              <MaterialCommunityIcons name="magnify" size={22} color={theme.textSecondary} />
-              <TextInput
-                placeholder="Référence ou nom"
-                placeholderTextColor={theme.textSecondary}
-                value={recherche}
-                onChangeText={setRecherche}
-                style={[styles.champRecherche, { color: theme.text }]}
-              />
-            </View>
+            <BarreRecherche valeur={recherche} onChange={setRecherche} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtres}>
               {filtres.map((f) => {
                 const actif = (f.cle ?? null) === (etapeActive?.cle ?? null);
@@ -65,7 +63,10 @@ export default function EcranDossiersNotaire() {
                     onPress={() => router.setParams({ etape: f.cle ?? '' })}
                     style={[
                       styles.puce,
-                      { backgroundColor: actif ? theme.primary : theme.backgroundElement, borderColor: actif ? theme.primary : theme.border },
+                      {
+                        backgroundColor: actif ? theme.primary : theme.backgroundElement,
+                        borderColor: actif ? theme.primary : theme.border,
+                      },
                     ]}
                   >
                     <Text style={{ color: actif ? theme.primaryText : theme.text, fontWeight: '600' }}>{f.court}</Text>
@@ -109,7 +110,9 @@ export default function EcranDossiersNotaire() {
                     <Text style={{ color: etape.couleur, fontSize: 12, fontWeight: '700' }}>{etape.titre}</Text>
                   </View>
                 ) : (
-                  <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '700' }}>{CONFIG_STATUTS[statut].libelle}</Text>
+                  <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '700' }}>
+                    {CONFIG_STATUTS[statut].libelle}
+                  </Text>
                 )}
               </View>
               <MaterialCommunityIcons name="chevron-right" size={26} color={theme.textSecondary} />
@@ -117,12 +120,14 @@ export default function EcranDossiersNotaire() {
           );
         }}
         ListEmptyComponent={
-          !isLoading ? (
+          isLoading ? (
+            <SqueletteListe texte="Chargement des dossiers…" />
+          ) : (
             <View style={styles.vide}>
               <MaterialCommunityIcons name="folder-check-outline" size={56} color={theme.textSecondary} />
               <Text style={{ color: theme.textSecondary, textAlign: 'center' }}>Aucun dossier ici.</Text>
             </View>
-          ) : null
+          )
         }
       />
     </View>
@@ -134,16 +139,6 @@ const styles = StyleSheet.create({
   liste: { padding: Spacing.three, gap: Spacing.two },
   entete: { gap: Spacing.two, marginBottom: Spacing.one },
   titre: { fontSize: 26, fontWeight: '800', marginTop: Spacing.two },
-  recherche: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: Spacing.three,
-  },
-  champRecherche: { flex: 1, fontSize: 16, paddingVertical: Spacing.two },
   filtres: { gap: Spacing.two, paddingVertical: 2 },
   puce: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: 999, borderWidth: 1 },
   carte: {

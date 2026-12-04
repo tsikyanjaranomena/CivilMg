@@ -4,10 +4,11 @@ import { Bouton } from '@/components/ui/Bouton';
 import { ETUDE } from '@/constants/etude';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { Alert } from '@/lib/alerte';
+import { notifier } from '@/lib/retours';
+import { appelerNumero } from '@/lib/telephone';
 
 function ouvrir(url: string) {
-  Linking.openURL(url).catch(() => Alert.alert('Action impossible', "Cette action n'est pas disponible sur cet appareil."));
+  Linking.openURL(url).catch(() => notifier.erreur("Cette action n'est pas disponible sur cet appareil."));
 }
 
 export default function EcranContact() {
@@ -25,7 +26,7 @@ export default function EcranContact() {
         <Info etiquette="Horaires" valeur={ETUDE.horaires} theme={theme} />
       </View>
 
-      <Bouton titre="Appeler l'étude" icone="phone" onPress={() => ouvrir(`tel:${telephoneSansEspaces}`)} />
+      <Bouton titre="Appeler l'étude" icone="phone" onPress={() => appelerNumero(ETUDE.telephone)} />
       <Bouton
         titre="Faire une réclamation par SMS"
         icone="message-text-outline"

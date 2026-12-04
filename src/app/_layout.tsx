@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { BandeauHorsLigne } from '@/components/ui/BandeauHorsLigne';
+import { HoteRetours } from '@/components/ui/HoteRetours';
 import { useFileEnvoiAutomatique } from '@/hooks/useFileEnvoiAutomatique';
 import { demarrerEcouteSession } from '@/lib/auth/sessionListener';
 import { enregistrerGestionnairesFileEnvoi } from '@/lib/enregistrerGestionnairesFileEnvoi';
@@ -34,6 +35,7 @@ export default function RootLayout() {
       <StatusBar style="auto" />
       <BandeauHorsLigne />
       <Stack screenOptions={{ headerShown: false }} />
+      <HoteRetours />
     </PersistQueryClientProvider>
   );
 }

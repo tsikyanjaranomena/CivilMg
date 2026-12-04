@@ -46,6 +46,24 @@ describe('formats de téléphone', () => {
     expect(versFormatInternational('+261341234567')).toBe('+261341234567');
   });
 
+  it('ignore espaces (même insécables), points, tirets et parenthèses à la connexion', () => {
+    const attendu = '+261341234567';
+    for (const saisie of [
+      '034 12 345 67',
+      ' 0341234567 ',
+      '034 12 345 67',
+      '034.12.345.67',
+      '034-12-345-67',
+      '(034) 12 345 67',
+      '+261 34 12 345 67',
+      '261 34 12 345 67',
+      '00261 34 12 345 67',
+    ]) {
+      expect(connexionSchema.safeParse({ telephone: saisie, motDePasse: 'x' }).success).toBe(true);
+      expect(versFormatInternational(saisie)).toBe(attendu);
+    }
+  });
+
   it('convertit le format international en format local pour l’affichage', () => {
     expect(versFormatLocal('261341234567')).toBe('0341234567');
     expect(versFormatLocal('+261341234567')).toBe('0341234567');

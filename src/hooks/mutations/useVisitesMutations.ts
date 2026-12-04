@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { changerStatutDemande } from '@/api/demandes.api';
 import { creerVisite, enregistrerCompteRenduVisite, replanifierVisite } from '@/api/visites.api';
 import type { CompteRenduVisiteValues } from '@/domain/validation/visiteSchema';
 import { useSessionStore } from '@/stores/sessionStore';
@@ -28,6 +29,29 @@ export function useReplanifierVisite(demandeId: string, visiteId: string) {
     mutationFn: (params: { datePlanifiee: string; creneau: string }) =>
       replanifierVisite(visiteId, params.datePlanifiee, params.creneau),
     onSuccess: () => invaliderVisites(queryClient, demandeId),
+  });
+}
+
+/**
+ * Depuis la liste « Prévues » : une visite en retard n'a pas eu lieu.
+ * Elle est clôturée en échec et le dossier repart dans « À appeler ».
+ */
+export function useVisiteNonEffectuee() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ demandeId, visiteId }: { demandeId: string; visiteId: string }) => {
+      await enregistrerCompteRenduVisite(visiteId, {
+        statut: 'echec',
+        procurationRecuperee: false,
+        motifEchec: "La visite n'a pas eu lieu à la date prévue.",
+      });
+      await changerStatutDemande(demandeId, 'VISITE_A_REPLANIFIER');
+    },
+    onSuccess: (_resultat, { demandeId }) => {
+      invaliderVisites(queryClient, demandeId);
+      queryClient.invalidateQueries({ queryKey: ['indicateurs'] });
+      queryClient.invalidateQueries({ queryKey: ['historique', demandeId] });
+    },
   });
 }
 

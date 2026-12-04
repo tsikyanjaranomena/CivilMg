@@ -16,6 +16,8 @@ export default function LayoutTabsClient() {
 
   return (
     <Tabs
+      // « Retour » depuis un dossier ramène à l'écran d'où l'on vient (liste, accueil…).
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: theme.primary,
@@ -28,6 +30,8 @@ export default function LayoutTabsClient() {
       <Tabs.Screen name="dossiers" options={{ title: 'Dossiers', tabBarIcon: icone('folder-account-outline') }} />
       <Tabs.Screen name="contact" options={{ title: 'Contact', tabBarIcon: icone('phone-outline') }} />
       <Tabs.Screen name="profil" options={{ title: 'Profil', tabBarIcon: icone('account-circle-outline') }} />
+      {/* Détail d'un dossier : dans les onglets pour garder la barre du bas, sans bouton propre. */}
+      <Tabs.Screen name="dossier/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

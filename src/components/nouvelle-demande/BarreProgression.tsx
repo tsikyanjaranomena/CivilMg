@@ -15,7 +15,9 @@ export function BarreProgression({ etapeActuelle }: { etapeActuelle: number }) {
           const numero = index + 1;
           const atteinte = numero <= etapeActuelle;
           return (
-            <View key={libelle} style={styles.point}>
+            // Seules les étapes suivies d'un trait s'étirent : la dernière pastille
+            // se cale à droite et la rangée occupe toute la largeur.
+            <View key={libelle} style={[styles.point, index < ETAPES.length - 1 ? styles.pointEtire : null]}>
               <View
                 style={[
                   styles.cercle,
@@ -27,7 +29,9 @@ export function BarreProgression({ etapeActuelle }: { etapeActuelle: number }) {
                 </Text>
               </View>
               {index < ETAPES.length - 1 ? (
-                <View style={[styles.trait, { backgroundColor: numero < etapeActuelle ? theme.primary : theme.border }]} />
+                <View
+                  style={[styles.trait, { backgroundColor: numero < etapeActuelle ? theme.primary : theme.border }]}
+                />
               ) : null}
             </View>
           );
@@ -42,9 +46,10 @@ export function BarreProgression({ etapeActuelle }: { etapeActuelle: number }) {
 
 const styles = StyleSheet.create({
   conteneur: { gap: Spacing.one, paddingVertical: Spacing.two },
-  rangeePoints: { flexDirection: 'row', alignItems: 'center' },
-  point: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  rangeePoints: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  point: { flexDirection: 'row', alignItems: 'center' },
+  pointEtire: { flex: 1 },
   cercle: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  trait: { flex: 1, height: 2 },
+  trait: { flex: 1, height: 2, marginHorizontal: Spacing.one },
   libelleEtape: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
 });

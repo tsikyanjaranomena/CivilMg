@@ -10,10 +10,11 @@ insert into public.communes (code, nom, district, region) values
   ('TOAMASINA-I', 'Toamasina I', 'Toamasina I', 'Atsinanana')
 on conflict (code) do nothing;
 
+-- Aucune pièce obligatoire : la CIN est facultative (cf. migration 20260101000011).
 insert into public.types_pieces (type_acte, code, libelle, obligatoire, ordre) values
-  ('naissance', 'cin_demandeur', 'Copie de la CIN du demandeur', true, 1),
+  ('naissance', 'cin_demandeur', 'Copie de la CIN du demandeur', false, 1),
   ('naissance', 'ancien_acte', 'Ancienne copie de l''acte (si disponible)', false, 2),
-  ('deces', 'cin_demandeur', 'Copie de la CIN du demandeur', true, 1),
+  ('deces', 'cin_demandeur', 'Copie de la CIN du demandeur', false, 1),
   ('deces', 'certificat_medical', 'Certificat médical de décès (si disponible)', false, 2)
 on conflict (type_acte, code) do nothing;
 

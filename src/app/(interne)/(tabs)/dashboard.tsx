@@ -81,12 +81,22 @@ export default function EcranAccueilNotaire() {
   );
 }
 
+/**
+ * Appeler et aller chez le client se font depuis « Rendez-vous » (boutons
+ * d'appel sur chaque carte) ; les autres étapes ouvrent la liste des dossiers filtrée.
+ */
+function ouvrirEtape(etape: EtapeNotaire) {
+  if (etape.cle === 'appeler') router.push({ pathname: '/planning', params: { vue: 'appeler' } });
+  else if (etape.cle === 'visite') router.push({ pathname: '/planning', params: { vue: 'prevues' } });
+  else router.push({ pathname: '/file-attente', params: { etape: etape.cle } });
+}
+
 function CarteEtape({ etape, nombre, theme }: { etape: EtapeNotaire; nombre: number; theme: ReturnType<typeof useTheme> }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${etape.titre} : ${nombre} dossier(s)`}
-      onPress={() => router.push({ pathname: '/file-attente', params: { etape: etape.cle } })}
+      onPress={() => ouvrirEtape(etape)}
       style={({ pressed }) => [
         styles.carte,
         { backgroundColor: theme.backgroundElement, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
